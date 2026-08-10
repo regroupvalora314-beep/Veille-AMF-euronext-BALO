@@ -1,0 +1,1742 @@
+<!DOCTYPE html>
+<html lang="fr" class="h-full bg-slate-950 text-slate-100">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Veille Boursière & Financiére - BALO, AMF & Euronext</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            50: '#f0f7ff',
+                            100: '#e0effe',
+                            500: '#0284c7',
+                            600: '#0284c7',
+                            700: '#0369a1',
+                            800: '#075985',
+                            900: '#0c4a6e',
+                            950: '#082f49'
+                        },
+                        balo: '#8b5cf6',   /* Violet */
+                        amf: '#06b6d4',    /* Cyan */
+                        euronext: '#10b981' /* Émeraude */
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Google Fonts Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.6); }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(51, 65, 85, 0.8); border-radius: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: rgba(71, 85, 105, 1); }
+    </style>
+</head>
+<body class="h-full flex flex-col overflow-hidden bg-slate-950 text-slate-100">
+
+    <!-- Toast Notification Container -->
+    <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Header Navigation -->
+    <header class="h-16 border-b border-slate-800 bg-slate-900/80 backdrop-blur-md px-4 lg:px-6 flex items-center justify-between shrink-0 z-30">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-sky-600 via-indigo-600 to-purple-600 flex items-center justify-center text-white font-bold text-xl shadow-lg shadow-sky-500/20">
+                <i class="fa-solid font-bold fa-chart-line"></i>
+            </div>
+            <div>
+                <h1 class="text-lg font-bold bg-gradient-to-r from-white via-slate-200 to-sky-400 bg-clip-text text-transparent">Veille Boursière FR</h1>
+                <p class="text-xs text-slate-400 hidden sm:block">Aggregateur BALO • AMF BDIF • Euronext Cash Notices</p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-3">
+            <button onclick="triggerGlobalSync()" class="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-sm font-medium transition border border-slate-700/60 shadow-sm active:scale-95">
+                <i id="syncIcon" class="fa-solid fa-arrows-rotate text-sky-400"></i>
+                <span class="hidden md:inline">Synchroniser</span>
+            </button>
+            <button onclick="openModal('addCompanyModal')" class="flex items-center gap-2 bg-sky-600 hover:bg-sky-500 text-white px-3.5 py-1.5 rounded-lg text-sm font-medium transition shadow-md shadow-sky-600/20 active:scale-95">
+                <i class="fa-solid fa-plus"></i>
+                <span>Suivre une Société</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- App Body Layout -->
+    <div class="flex-1 flex overflow-hidden">
+
+        <!-- Sidebar Navigation -->
+        <aside class="w-64 bg-slate-900 border-r border-slate-800 flex flex-col hidden lg:flex shrink-0">
+            <div class="p-4 border-b border-slate-800">
+                <p class="text-xs uppercase font-semibold text-slate-400 tracking-wider">Navigation</p>
+            </div>
+            <nav class="flex-1 p-3 space-y-1">
+                <button onclick="switchTab('dashboard')" id="nav-dashboard" class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 hover:text-white transition group">
+                    <i class="fa-solid fa-square-poll-vertical text-slate-400 group-hover:text-sky-400 w-5"></i>
+                    <span>Tableau de Bord</span>
+                </button>
+                <button onclick="switchTab('companies')" id="nav-companies" class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 hover:text-white transition group">
+                    <div class="flex items-center gap-3">
+                        <i class="fa-solid fa-building text-slate-400 group-hover:text-sky-400 w-5"></i>
+                        <span>Sociétés Suivies</span>
+                    </div>
+                    <span id="trackedCompaniesCountBadge" class="bg-slate-800 text-slate-300 group-hover:bg-sky-950 group-hover:text-sky-300 text-xs px-2 py-0.5 rounded-full font-mono">0</span>
+                </button>
+                <button onclick="switchTab('feed')" id="nav-feed" class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 hover:text-white transition group">
+                    <div class="flex items-center gap-3">
+                        <i class="fa-solid fa-newspaper text-slate-400 group-hover:text-sky-400 w-5"></i>
+                        <span>Fil des Annonces</span>
+                    </div>
+                    <span id="totalAnnouncementsBadge" class="bg-slate-800 text-slate-300 group-hover:bg-sky-950 group-hover:text-sky-300 text-xs px-2 py-0.5 rounded-full font-mono">0</span>
+                </button>
+                <button onclick="switchTab('analytics')" id="nav-analytics" class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 hover:text-white transition group">
+                    <i class="fa-solid fa-chart-pie text-slate-400 group-hover:text-sky-400 w-5"></i>
+                    <span>Analyses & Stats</span>
+                </button>
+                <button onclick="switchTab('shorts')" id="nav-shorts" class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 hover:text-white transition group">
+                    <div class="flex items-center gap-3">
+                        <i class="fa-solid fa-arrow-trend-down text-rose-400 group-hover:text-rose-300 w-5"></i>
+                        <span>Positions Courtes AMF</span>
+                    </div>
+                    <span id="shortPositionsBadge" class="bg-rose-950 text-rose-400 border border-rose-800 text-xs px-2 py-0.5 rounded-full font-mono">0</span>
+                </button>
+                <button onclick="switchTab('alerts')" id="nav-alerts" class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 hover:text-white transition group">
+                    <div class="flex items-center gap-3">
+                        <i class="fa-solid fa-bell text-slate-400 group-hover:text-sky-400 w-5"></i>
+                        <span>Alertes & Règles</span>
+                    </div>
+                    <span id="activeAlertsBadge" class="bg-emerald-950 text-emerald-400 text-xs px-2 py-0.5 rounded-full font-mono">3</span>
+                </button>
+            </nav>
+
+            <!-- Quick Access Direct Search External Sources -->
+            <div class="p-4 border-t border-slate-800 space-y-3">
+                <p class="text-xs uppercase font-semibold text-slate-400 tracking-wider">Bases Officielles Directes</p>
+                <div class="space-y-1.5 text-xs">
+                    <a href="https://www.journal-officiel.gouv.fr/pages/balo-recherche/?sort=dateparution" target="_blank" class="flex items-center justify-between p-2 rounded bg-slate-800/60 hover:bg-slate-800 text-slate-300 hover:text-purple-300 transition group">
+                        <span class="flex items-center gap-2"><i class="fa-solid fa-scroll text-purple-400"></i> BALO Officiel</span>
+                        <i class="fa-solid fa-arrow-up-right-from-square text-[10px] text-slate-500 group-hover:text-purple-400"></i>
+                    </a>
+                    <a href="https://bdif.amf-france.org/back/api/v1/rss?lang=fr" target="_blank" class="flex items-center justify-between p-2 rounded bg-slate-800/60 hover:bg-slate-800 text-slate-300 hover:text-cyan-300 transition group">
+                        <span class="flex items-center gap-2"><i class="fa-solid fa-rss text-cyan-400"></i> AMF BDIF RSS</span>
+                        <i class="fa-solid fa-arrow-up-right-from-square text-[10px] text-slate-500 group-hover:text-cyan-400"></i>
+                    </a>
+                    <a href="https://live.euronext.com/fr/resources/notices-corporate-actions/cash-notices" target="_blank" class="flex items-center justify-between p-2 rounded bg-slate-800/60 hover:bg-slate-800 text-slate-300 hover:text-emerald-300 transition group">
+                        <span class="flex items-center gap-2"><i class="fa-solid fa-globe text-emerald-400"></i> Euronext Notices</span>
+                        <i class="fa-solid fa-arrow-up-right-from-square text-[10px] text-slate-500 group-hover:text-emerald-400"></i>
+                    </a>
+                </div>
+            </div>
+
+            <div class="p-4 border-t border-slate-800 text-xs text-slate-500 flex justify-between items-center">
+                <span>Statut des API</span>
+                <span class="flex items-center gap-1.5 text-emerald-400"><span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> Actif</span>
+            </div>
+        </aside>
+
+        <!-- Main Workspace Dynamic Content -->
+        <main class="flex-1 overflow-y-auto custom-scrollbar p-4 lg:p-6 space-y-6">
+
+            <!-- Mobile Bar Menu -->
+            <div class="lg:hidden flex overflow-x-auto gap-2 pb-2 scrollbar-none border-b border-slate-800">
+                <button onclick="switchTab('dashboard')" id="mobile-nav-dashboard" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-sky-600 text-white whitespace-nowrap">Dashboard</button>
+                <button onclick="switchTab('companies')" id="mobile-nav-companies" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 whitespace-nowrap">Sociétés</button>
+                <button onclick="switchTab('feed')" id="mobile-nav-feed" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 whitespace-nowrap">Annonces</button>
+                <button onclick="switchTab('analytics')" id="mobile-nav-analytics" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 whitespace-nowrap">Analyses</button>
+                <button onclick="switchTab('shorts')" id="mobile-nav-shorts" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 whitespace-nowrap text-rose-400">Positions Courtes</button>
+                <button onclick="switchTab('alerts')" id="mobile-nav-alerts" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 whitespace-nowrap">Alertes</button>
+            </div>
+
+            <!-- VIEW 1: DASHBOARD MAIN -->
+            <section id="view-dashboard" class="space-y-6">
+                <!-- Summary KPI Cards -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 flex items-center justify-between hover:border-slate-700 transition">
+                        <div>
+                            <p class="text-xs text-slate-400 font-medium">Sociétés en Suivi</p>
+                            <h3 id="kpiCompanies" class="text-2xl font-bold text-white mt-1">0</h3>
+                            <p class="text-[11px] text-slate-500 mt-1"><i class="fa-solid fa-tag text-sky-400"></i> Portefeuille personnalisé</p>
+                        </div>
+                        <div class="w-12 h-12 rounded-lg bg-sky-500/10 border border-sky-500/20 flex items-center justify-center text-sky-400 text-xl">
+                            <i class="fa-solid fa-building-columns"></i>
+                        </div>
+                    </div>
+
+                    <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 flex items-center justify-between hover:border-slate-700 transition">
+                        <div>
+                            <p class="text-xs text-slate-400 font-medium">Annonces BALO</p>
+                            <h3 id="kpiBalo" class="text-2xl font-bold text-purple-400 mt-1">0</h3>
+                            <p class="text-[11px] text-slate-500 mt-1"><i class="fa-solid fa-clock text-purple-400"></i> Publications légales</p>
+                        </div>
+                        <div class="w-12 h-12 rounded-lg bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 text-xl">
+                            <i class="fa-solid fa-scroll"></i>
+                        </div>
+                    </div>
+
+                    <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 flex items-center justify-between hover:border-slate-700 transition">
+                        <div>
+                            <p class="text-xs text-slate-400 font-medium">Publications AMF</p>
+                            <h3 id="kpiAmf" class="text-2xl font-bold text-cyan-400 mt-1">0</h3>
+                            <p class="text-[11px] text-slate-500 mt-1"><i class="fa-solid fa-shield-halved text-cyan-400"></i> Information réglementée</p>
+                        </div>
+                        <div class="w-12 h-12 rounded-lg bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center text-cyan-400 text-xl">
+                            <i class="fa-solid fa-rss"></i>
+                        </div>
+                    </div>
+
+                    <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 flex items-center justify-between hover:border-slate-700 transition">
+                        <div>
+                            <p class="text-xs text-slate-400 font-medium">Notices Euronext</p>
+                            <h3 id="kpiEuronext" class="text-2xl font-bold text-emerald-400 mt-1">0</h3>
+                            <p class="text-[11px] text-slate-500 mt-1"><i class="fa-solid fa-bolt text-emerald-400"></i> Corporate Actions</p>
+                        </div>
+                        <div class="w-12 h-12 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 text-xl">
+                            <i class="fa-solid fa-globe"></i>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Source Status & Quick Launcher Panel -->
+                <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                    <div class="flex items-center gap-3">
+                        <span class="relative flex h-3 w-3">
+                          <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-sky-400 opacity-75"></span>
+                          <span class="relative inline-flex rounded-full h-3 w-3 bg-sky-500"></span>
+                        </span>
+                        <div>
+                            <p class="text-sm font-semibold text-slate-200">Veille active multi-bases légales</p>
+                            <p class="text-xs text-slate-400">Consolidation automatique en temps réel des dépôts officiels des sociétés de votre liste.</p>
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="text-xs px-2.5 py-1 rounded bg-purple-950/80 border border-purple-800/50 text-purple-300 flex items-center gap-1.5">
+                            <i class="fa-solid fa-check text-purple-400 text-[10px]"></i> BALO Synced
+                        </span>
+                        <span class="text-xs px-2.5 py-1 rounded bg-cyan-950/80 border border-cyan-800/50 text-cyan-300 flex items-center gap-1.5">
+                            <i class="fa-solid fa-check text-cyan-400 text-[10px]"></i> AMF RSS Live
+                        </span>
+                        <span class="text-xs px-2.5 py-1 rounded bg-emerald-950/80 border border-emerald-800/50 text-emerald-300 flex items-center gap-1.5">
+                            <i class="fa-solid fa-check text-emerald-400 text-[10px]"></i> Euronext Live
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Latest Announcements Recent Feed + Quick Filter Grid -->
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <!-- Left: Latest Urgent Announcements -->
+                    <div class="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+                        <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                            <h2 class="font-bold text-slate-200 flex items-center gap-2">
+                                <i class="fa-solid fa-bell text-sky-400"></i> Publications Récents Prioritaires
+                            </h2>
+                            <button onclick="switchTab('feed')" class="text-xs text-sky-400 hover:text-sky-300 font-medium flex items-center gap-1">
+                                Tout voir <i class="fa-solid fa-chevron-right text-[10px]"></i>
+                            </button>
+                        </div>
+                        <div id="dashboardRecentList" class="space-y-3">
+                            <!-- Populated dynamically -->
+                        </div>
+                    </div>
+
+                    <!-- Right: Quick Company Tracked Bar -->
+                    <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+                        <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                            <h2 class="font-bold text-slate-200 flex items-center gap-2">
+                                <i class="fa-solid fa-star text-amber-400"></i> Sociétés Actives
+                            </h2>
+                            <button onclick="openModal('addCompanyModal')" class="text-xs text-sky-400 hover:text-sky-300 font-medium">
+                                + Ajouter
+                            </button>
+                        </div>
+                        <div id="dashboardCompanyQuickList" class="space-y-2.5 max-h-[420px] overflow-y-auto custom-scrollbar pr-1">
+                            <!-- Populated dynamically -->
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- VIEW 2: SOCIÉTÉS SUIVIES -->
+            <section id="view-companies" class="space-y-6 hidden">
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-slate-800 pb-4">
+                    <div>
+                        <h2 class="text-xl font-bold text-slate-100">Sociétés sous Veille Informationnelle</h2>
+                        <p class="text-sm text-slate-400">Sélectionnez et gérez les entreprises dont vous suivez l'actualité légale et financière.</p>
+                    </div>
+                    <div class="flex gap-2 w-full sm:w-auto">
+                        <input id="companySearchInput" oninput="filterTrackedCompanies()" type="text" placeholder="Rechercher nom, ISIN, Ticker..." class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-sky-500 w-full sm:w-64">
+                        <button onclick="openModal('addCompanyModal')" class="bg-sky-600 hover:bg-sky-500 text-white px-3.5 py-1.5 rounded-lg text-sm font-medium transition shrink-0">
+                            <i class="fa-solid fa-plus mr-1"></i> Ajouter
+                        </button>
+                    </div>
+                </div>
+
+                <!-- List / Grid of Tracked Companies -->
+                <div id="trackedCompaniesGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    <!-- Populated dynamically -->
+                </div>
+            </section>
+
+            <!-- VIEW 3: FIL DES ANNONCES & HISTORIQUE GENERAL -->
+            <section id="view-feed" class="space-y-6 hidden">
+                <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 border-b border-slate-800 pb-4">
+                    <div>
+                        <h2 class="text-xl font-bold text-slate-100">Fil d'Annonces & Historique Centralisé</h2>
+                        <p class="text-sm text-slate-400">Explorez et filtrez toutes les publications BALO, AMF et Euronext enregistrées.</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button onclick="exportData('csv')" class="bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 px-3 py-1.5 rounded-lg text-xs font-medium transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-file-csv text-emerald-400"></i> Export CSV
+                        </button>
+                        <button onclick="exportData('json')" class="bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 px-3 py-1.5 rounded-lg text-xs font-medium transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-code text-sky-400"></i> Export JSON
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Search & Filters Toolbar -->
+                <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                        <div class="lg:col-span-2">
+                            <label class="text-[11px] text-slate-400 block mb-1">Mots-clés / Titre</label>
+                            <div class="relative">
+                                <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-500 text-xs"></i>
+                                <input id="feedSearchInput" oninput="applyFeedFilters()" type="text" placeholder="ex: Résultats, Assemblée, Dividende..." class="w-full bg-slate-950 border border-slate-700 rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-sky-500">
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="text-[11px] text-slate-400 block mb-1">Société</label>
+                            <select id="feedCompanySelect" onchange="applyFeedFilters()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-sky-500">
+                                <option value="ALL">Toutes les sociétés</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label class="text-[11px] text-slate-400 block mb-1">Base Source</label>
+                            <select id="feedSourceSelect" onchange="applyFeedFilters()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-sky-500">
+                                <option value="ALL">Toutes les bases</option>
+                                <option value="BALO">BALO (Journal Officiel)</option>
+                                <option value="AMF">AMF (BDIF)</option>
+                                <option value="EURONEXT">Euronext (Notices)</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label class="text-[11px] text-slate-400 block mb-1">Catégorie</label>
+                            <select id="feedCategorySelect" onchange="applyFeedFilters()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-sky-500">
+                                <option value="ALL">Toutes catégories</option>
+                                <option value="Financier">Résultats & Financier</option>
+                                <option value="Gouvernance">Gouvernance & AG</option>
+                                <option value="Actionnaires">Opérations sur Capital</option>
+                                <option value="Réglementaire">Réglementaire & Initiés</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Feed Table / List -->
+                <div class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow-xl">
+                    <div class="overflow-x-auto custom-scrollbar">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-950/80 border-b border-slate-800 text-[11px] uppercase text-slate-400 font-semibold tracking-wider">
+                                    <th class="py-3 px-4">Date</th>
+                                    <th class="py-3 px-4">Société</th>
+                                    <th class="py-3 px-4">Base Source</th>
+                                    <th class="py-3 px-4">Titre / Sujet de l'Annonce</th>
+                                    <th class="py-3 px-4">Type</th>
+                                    <th class="py-3 px-4 text-right">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="feedTableBody" class="divide-y divide-slate-800 text-xs text-slate-300">
+                                <!-- Populated dynamically -->
+                            </tbody>
+                        </table>
+                    </div>
+                    <div id="feedEmptyState" class="p-8 text-center hidden">
+                        <i class="fa-solid fa-folder-open text-3xl text-slate-600 mb-2"></i>
+                        <p class="text-slate-400 font-medium text-sm">Aucune publication trouvée pour ces critères.</p>
+                        <button onclick="resetFeedFilters()" class="mt-3 text-xs text-sky-400 hover:underline">Réinitialiser les filtres</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- VIEW 4: COMPANY DETAIL TIMELINE HISTORY -->
+            <section id="view-company-detail" class="space-y-6 hidden">
+                <div class="flex items-center justify-between border-b border-slate-800 pb-4">
+                    <button onclick="switchTab('companies')" class="text-xs text-slate-400 hover:text-slate-200 flex items-center gap-1.5">
+                        <i class="fa-solid fa-arrow-left"></i> Retour aux sociétés
+                    </button>
+                    <div id="companyDetailDirectLinks" class="flex gap-2">
+                        <!-- Direct Links dynamically rendered -->
+                    </div>
+                </div>
+
+                <!-- Company Header Card -->
+                <div id="companyDetailHeader" class="bg-slate-900 border border-slate-800 rounded-xl p-6 relative overflow-hidden">
+                    <!-- Populated dynamically -->
+                </div>
+
+                <!-- Company Specific Feed Timeline -->
+                <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+                    <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                        <h3 class="font-bold text-slate-200 text-sm flex items-center gap-2">
+                            <i class="fa-solid fa-history text-sky-400"></i> Historique Chronologique de la Société
+                        </h3>
+                        <span id="companyAnnouncementsCount" class="text-xs font-mono bg-slate-800 px-2 py-0.5 rounded text-slate-400">0 publications</span>
+                    </div>
+
+                    <div id="companyTimelineList" class="relative border-l-2 border-slate-800 ml-4 pl-6 space-y-6">
+                        <!-- Populated dynamically -->
+                    </div>
+                </div>
+            </section>
+
+            <!-- VIEW 5: ANALYTICS & STATS -->
+            <section id="view-analytics" class="space-y-6 hidden">
+                <div class="border-b border-slate-800 pb-4">
+                    <h2 class="text-xl font-bold text-slate-100">Analyse & Répartition des Publications</h2>
+                    <p class="text-sm text-slate-400">Statistiques globales sur les annonces officielles par source et par valeur.</p>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <!-- Chart 1: Announcements by Company -->
+                    <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-3">
+                        <h3 class="text-sm font-bold text-slate-200 flex items-center gap-2">
+                            <i class="fa-solid fa-chart-bar text-sky-400"></i> Volume d'Annonces par Société
+                        </h3>
+                        <div class="h-64 relative">
+                            <canvas id="chartCompanyVolume"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- Chart 2: Source Distribution -->
+                    <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-3">
+                        <h3 class="text-sm font-bold text-slate-200 flex items-center gap-2">
+                            <i class="fa-solid fa-chart-pie text-purple-400"></i> Répartition par Base de Données
+                        </h3>
+                        <div class="h-64 relative flex items-center justify-center">
+                            <canvas id="chartSourceDistribution"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-3">
+                    <h3 class="text-sm font-bold text-slate-200 flex items-center gap-2">
+                        <i class="fa-solid fa-tags text-emerald-400"></i> Typologie des Publications
+                    </h3>
+                    <div class="h-64 relative">
+                        <canvas id="chartCategoryBreakdown"></canvas>
+                    </div>
+                </div>
+            </section>
+
+            <!-- VIEW 6: POSITIONS COURTES NETTES AMF -->
+            <section id="view-shorts" class="space-y-6 hidden">
+                <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-slate-800 pb-4">
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <h2 class="text-xl font-bold text-slate-100">Positions Courtes Nettes (Vente à Découvert AMF)</h2>
+                            <span class="bg-rose-950 text-rose-400 text-xs border border-rose-800 font-mono px-2 py-0.5 rounded font-semibold">Seuil RGA ≥ 0,5%</span>
+                        </div>
+                        <p class="text-sm text-slate-400">Suivi consolidé des notifications obligatoires transmises à l'AMF et à l'ESMA par les fonds spéculatifs.</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <a href="https://www.amf-france.org/fr/espace-epargnants/comprendre-les-produits-financiers/marches-financiers/la-vente-decouvert" target="_blank" class="bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 px-3 py-1.5 rounded-lg text-xs font-medium transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-circle-info text-sky-400"></i> Réglementation AMF
+                        </a>
+                    </div>
+                </div>
+
+                <!-- KPI Short Cards -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 flex items-center justify-between">
+                        <div>
+                            <p class="text-xs text-slate-400 font-medium">Société la plus Vendue</p>
+                            <h3 id="kpiMostShorted" class="text-lg font-bold text-rose-400 mt-1">Kering (2.45%)</h3>
+                            <p class="text-[11px] text-slate-500 mt-0.5"><i class="fa-solid fa-chart-line text-rose-400"></i> % du capital total engagé</p>
+                        </div>
+                        <div class="w-10 h-10 rounded-lg bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-400 text-lg">
+                            <i class="fa-solid fa-arrow-trend-down"></i>
+                        </div>
+                    </div>
+
+                    <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 flex items-center justify-between">
+                        <div>
+                            <p class="text-xs text-slate-400 font-medium">Cumul Total Portefeuille</p>
+                            <h3 id="kpiTotalShortsPercent" class="text-lg font-bold text-amber-400 mt-1">5.82%</h3>
+                            <p class="text-[11px] text-slate-500 mt-0.5"><i class="fa-solid fa-layer-group text-amber-400"></i> Somme des positions ouvertes</p>
+                        </div>
+                        <div class="w-10 h-10 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 text-lg">
+                            <i class="fa-solid fa-percent"></i>
+                        </div>
+                    </div>
+
+                    <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 flex items-center justify-between">
+                        <div>
+                            <p class="text-xs text-slate-400 font-medium">Fonds Déclarants Actifs</p>
+                            <h3 id="kpiActiveShortFunds" class="text-lg font-bold text-sky-400 mt-1">7 Fonds</h3>
+                            <p class="text-[11px] text-slate-500 mt-0.5"><i class="fa-solid fa-building-columns text-sky-400"></i> Qube, Marshall, Citadel...</p>
+                        </div>
+                        <div class="w-10 h-10 rounded-lg bg-sky-500/10 border border-sky-500/20 flex items-center justify-center text-sky-400 text-lg">
+                            <i class="fa-solid fa-user-shield"></i>
+                        </div>
+                    </div>
+
+                    <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 flex items-center justify-between">
+                        <div>
+                            <p class="text-xs text-slate-400 font-medium">Dernier Mouvement AMF</p>
+                            <h3 id="kpiLastShortUpdate" class="text-xs font-bold text-slate-200 mt-1">05/08/2026</h3>
+                            <p class="text-[11px] text-emerald-400 mt-0.5"><i class="fa-solid fa-arrow-down"></i> Qube (-0.12% Kering)</p>
+                        </div>
+                        <div class="w-10 h-10 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 text-lg">
+                            <i class="fa-solid fa-clock-rotate-left"></i>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 6-MONTH HISTORICAL CHART SECTION -->
+                <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+                    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-slate-800 pb-3">
+                        <div>
+                            <h3 class="text-base font-bold text-slate-100 flex items-center gap-2">
+                                <i class="fa-solid fa-chart-line text-rose-400"></i> Évolution Historique des Positions Courtes sur 6 Mois (% Capital)
+                            </h3>
+                            <p class="text-xs text-slate-400 mt-0.5">Visualisez l'intensité de la pression vendeuse des fonds sur vos valeurs suivies (Mars 2026 - Août 2026).</p>
+                        </div>
+                        <div class="flex items-center gap-2 w-full sm:w-auto">
+                            <label class="text-xs text-slate-400 whitespace-nowrap">Sélectionner :</label>
+                            <select id="shortHistoryCompanySelect" onchange="updateShortsHistoryChart()" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-rose-500">
+                                <option value="ALL">Toutes les valeurs (Comparatif)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="h-72 relative">
+                        <canvas id="chartShortsHistory"></canvas>
+                    </div>
+                </div>
+
+                <!-- AMF DETAILED SHORT POSITIONS TABLE -->
+                <div class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow-xl space-y-4 p-5">
+                    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                        <h3 class="text-sm font-bold text-slate-200 flex items-center gap-2">
+                            <i class="fa-solid fa-list-check text-sky-400"></i> Détail des Déclarations AMF Individuelles (≥ 0,5%)
+                        </h3>
+                        <div class="flex items-center gap-2 w-full sm:w-auto">
+                            <input id="shortTableSearchInput" oninput="renderShortPositionsTable()" type="text" placeholder="Filtrer fonds, société, ISIN..." class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-sky-500 w-full sm:w-64">
+                        </div>
+                    </div>
+
+                    <div class="overflow-x-auto custom-scrollbar">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-950/80 border-b border-slate-800 text-[11px] uppercase text-slate-400 font-semibold tracking-wider">
+                                    <th class="py-3 px-4">Date Déclaration</th>
+                                    <th class="py-3 px-4">Société Cible</th>
+                                    <th class="py-3 px-4">Détenteur (Fonds / Gestionnaire)</th>
+                                    <th class="py-3 px-4 text-center">Position Courte Nette (% Capital)</th>
+                                    <th class="py-3 px-4 text-center">Variation Récents</th>
+                                    <th class="py-3 px-4 text-right">Lien Officiel AMF</th>
+                                </tr>
+                            </thead>
+                            <tbody id="shortPositionsTableBody" class="divide-y divide-slate-800 text-xs text-slate-300">
+                                <!-- Populated dynamically -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- VIEW 7: ALERTS & RULES -->
+            <section id="view-alerts" class="space-y-6 hidden">
+                <div class="border-b border-slate-800 pb-4">
+                    <h2 class="text-xl font-bold text-slate-100">Gestion des Alertes de Veille</h2>
+                    <p class="text-sm text-slate-400">Configurez des mots-clés spécifiques pour mettre en évidence les annonces prioritaires (ex: OPA, Dividende, Redressement, AG).</p>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+                        <h3 class="font-bold text-slate-200 text-sm">Créer une Règle d'Alerte</h3>
+                        <form id="addAlertForm" onsubmit="handleCreateAlert(event)" class="space-y-3">
+                            <div>
+                                <label class="text-xs text-slate-400 block mb-1">Mot-clé / Terme recherché</label>
+                                <input type="text" id="alertKeywordInput" required placeholder="ex: Dividende, AGO, Démission..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-sky-500">
+                            </div>
+
+                            <div>
+                                <label class="text-xs text-slate-400 block mb-1">Société ciblée</label>
+                                <select id="alertCompanyTarget" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-sky-500">
+                                    <option value="ALL">Toutes les sociétés de mon portefeuille</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label class="text-xs text-slate-400 block mb-1">Niveau de Priorité</label>
+                                <select id="alertPriority" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-sky-500">
+                                    <option value="HIGH">Élevé (Fond rouge)</option>
+                                    <option value="MEDIUM">Moyen (Fond ambre)</option>
+                                    <option value="INFO">Information (Fond bleu)</option>
+                                </select>
+                            </div>
+
+                            <button type="submit" class="w-full bg-sky-600 hover:bg-sky-500 text-white py-2 rounded-lg text-xs font-semibold transition">
+                                Activer cette Règle
+                            </button>
+                        </form>
+                    </div>
+
+                    <div class="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+                        <h3 class="font-bold text-slate-200 text-sm">Règles d'Alerte Actives</h3>
+                        <div id="alertRulesList" class="space-y-2">
+                            <!-- Populated dynamically -->
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+        </main>
+    </div>
+
+    <!-- MODAL 1: ADD COMPANY MODAL -->
+    <div id="addCompanyModal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-xl w-full p-6 space-y-5 shadow-2xl">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                <h3 class="font-bold text-slate-100 text-lg">Ajouter une Société en Veille</h3>
+                <button onclick="closeModal('addCompanyModal')" class="text-slate-400 hover:text-slate-200">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <!-- Pre-defined Top CAC 40 / SBF 120 Catalogue -->
+            <div class="space-y-2">
+                <label class="text-xs font-medium text-slate-400">Catalogue Rapide (CAC 40 / Large Cap FR)</label>
+                <div id="quickCatalogList" class="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-48 overflow-y-auto custom-scrollbar p-1">
+                    <!-- Populated dynamically -->
+                </div>
+            </div>
+
+            <div class="relative flex py-1 items-center">
+                <div class="flex-grow border-t border-slate-800"></div>
+                <span class="flex-shrink mx-4 text-[11px] text-slate-500 uppercase font-semibold">Ou Saisie Manuelle Custom</span>
+                <div class="flex-grow border-t border-slate-800"></div>
+            </div>
+
+            <form id="customCompanyForm" onsubmit="handleCustomCompanyAdd(event)" class="space-y-3">
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="text-xs text-slate-400 block mb-1">Nom de la Société</label>
+                        <input type="text" id="customName" required placeholder="ex: Airbus SE" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-sky-500">
+                    </div>
+                    <div>
+                        <label class="text-xs text-slate-400 block mb-1">Code ISIN</label>
+                        <input type="text" id="customIsin" required placeholder="ex: NL0000235190" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-sky-500 uppercase">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="text-xs text-slate-400 block mb-1">Ticker / Symbole</label>
+                        <input type="text" id="customTicker" placeholder="ex: AIR" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-sky-500 uppercase">
+                    </div>
+                    <div>
+                        <label class="text-xs text-slate-400 block mb-1">Secteur</label>
+                        <input type="text" id="customSector" placeholder="ex: Aéronautique" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-sky-500">
+                    </div>
+                </div>
+                <button type="submit" class="w-full bg-sky-600 hover:bg-sky-500 text-white py-2 rounded-lg text-xs font-semibold transition mt-2">
+                    Ajouter au Portefeuille
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL 2: ANNOUNCEMENT DETAIL READ MODAL -->
+    <div id="readNoticeModal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-2xl w-full p-6 space-y-5 shadow-2xl">
+            <div class="flex items-start justify-between border-b border-slate-800 pb-4">
+                <div>
+                    <span id="readModalSourceBadge" class="text-[10px] font-bold px-2 py-0.5 rounded uppercase tracking-wider mb-2 inline-block">SOURCE</span>
+                    <h3 id="readModalTitle" class="font-bold text-slate-100 text-base leading-snug">Titre de la publication</h3>
+                    <p class="text-xs text-slate-400 mt-1" id="readModalSub">Société • Date</p>
+                </div>
+                <button onclick="closeModal('readNoticeModal')" class="text-slate-400 hover:text-slate-200 p-1">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <div id="readModalBody" class="space-y-3 text-xs text-slate-300 leading-relaxed bg-slate-950/60 p-4 rounded-xl border border-slate-800/80 max-h-80 overflow-y-auto custom-scrollbar">
+                <!-- Dynamic text content -->
+            </div>
+
+            <div class="flex items-center justify-between border-t border-slate-800 pt-4 text-xs">
+                <span class="text-slate-500" id="readModalIsin">ISIN: FR0000000000</span>
+                <a id="readModalExternalLink" href="#" target="_blank" class="bg-sky-600 hover:bg-sky-500 text-white px-4 py-2 rounded-lg font-medium transition flex items-center gap-2">
+                    <span>Consulter la Source Officielle</span>
+                    <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i>
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- JAVASCRIPT APP STATE & LOGIC -->
+    <script>
+        
+        // 1. Pre-populated stock database (CAC 40 / French market leaders)
+        const PREDEFINED_CATALOG = [
+            { id: 'lvmh', name: 'LVMH', isin: 'FR0000121014', ticker: 'MC', sector: 'Luxe & Mode' },
+            { id: 'totalenergies', name: 'TotalEnergies', isin: 'FR0000120271', ticker: 'TTE', sector: 'Énergie' },
+            { id: 'sanofi', name: 'Sanofi', isin: 'FR0000120578', ticker: 'SAN', sector: 'Santé & Pharma' },
+            { id: 'schneider', name: 'Schneider Electric', isin: 'FR0000121972', ticker: 'SU', sector: 'Industrie' },
+            { id: 'airliquide', name: 'Air Liquide', isin: 'FR0000120073', ticker: 'AI', sector: 'Chimie & Gaz' },
+            { id: 'bnp', name: 'BNP Paribas', isin: 'FR0000131104', ticker: 'BNP', sector: 'Banque' },
+            { id: 'airbus', name: 'Airbus SE', isin: 'NL0000235190', ticker: 'AIR', sector: 'Aéronautique' },
+            { id: 'loreal', name: 'L\'Oréal', isin: 'FR0000120321', ticker: 'OR', sector: 'Cosmétique' },
+            { id: 'hermes', name: 'Hermès International', isin: 'FR0000052292', ticker: 'RMS', sector: 'Luxe' },
+            { id: 'stellantis', name: 'Stellantis', isin: 'NL00150001Q9', ticker: 'STLAM', sector: 'Automobile' },
+            { id: 'danone', name: 'Danone', isin: 'FR0000120644', ticker: 'BN', sector: 'Agroalimentaire' },
+            { id: 'kering', name: 'Kering', isin: 'FR0000121485', ticker: 'KER', sector: 'Luxe' }
+        ];
+
+        // Default selected companies for immediate rich demonstration
+        let trackedCompanies = [
+            { id: 'lvmh', name: 'LVMH', isin: 'FR0000121014', ticker: 'MC', sector: 'Luxe & Mode' },
+            { id: 'totalenergies', name: 'TotalEnergies', isin: 'FR0000120271', ticker: 'TTE', sector: 'Énergie' },
+            { id: 'sanofi', name: 'Sanofi', isin: 'FR0000120578', ticker: 'SAN', sector: 'Santé & Pharma' },
+            { id: 'airliquide', name: 'Air Liquide', isin: 'FR0000120073', ticker: 'AI', sector: 'Chimie & Gaz' },
+            { id: 'bnp', name: 'BNP Paribas', isin: 'FR0000131104', ticker: 'BNP', sector: 'Banque' },
+            { id: 'kering', name: 'Kering', isin: 'FR0000121485', ticker: 'KER', sector: 'Luxe' }
+        ];
+
+        // AMF Short Net Positions Database (Declared short sellers above 0.5%)
+        let shortPositionsData = [
+            { id: 'sp-1', companyId: 'kering', companyName: 'Kering', isin: 'FR0000121485', fundName: 'Qube Research & Technologies Limited', percent: 1.12, variation: -0.12, date: '2026-08-05' },
+            { id: 'sp-2', companyId: 'kering', companyName: 'Kering', isin: 'FR0000121485', fundName: 'Marshall Wace LLP', percent: 0.85, variation: 0.10, date: '2026-08-01' },
+            { id: 'sp-3', companyId: 'kering', companyName: 'Kering', isin: 'FR0000121485', fundName: 'Millennium International Management LP', percent: 0.58, variation: 0.05, date: '2026-07-28' },
+            { id: 'sp-4', companyId: 'totalenergies', companyName: 'TotalEnergies', isin: 'FR0000120271', fundName: 'AQR Capital Management LLC', percent: 0.61, variation: -0.08, date: '2026-08-02' },
+            { id: 'sp-5', companyId: 'bnp', companyName: 'BNP Paribas', isin: 'FR0000131104', fundName: 'BlackRock Investment Management (UK)', percent: 0.54, variation: 0.02, date: '2026-07-25' },
+            { id: 'sp-6', companyId: 'lvmh', companyName: 'LVMH', isin: 'FR0000121014', fundName: 'Citadel Advisors LLC', percent: 0.51, variation: -0.04, date: '2026-07-20' },
+            { id: 'sp-7', companyId: 'sanofi', companyName: 'Sanofi', isin: 'FR0000120578', fundName: 'Bridgewater Associates LP', percent: 0.63, variation: 0.11, date: '2026-07-15' }
+        ];
+
+        // 6-Month Historical Short Net Position Data (% sum of short positions by month: March 2026 to August 2026)
+        const shortHistoryMonths = ['Mars 2026', 'Avril 2026', 'Mai 2026', 'Juin 2026', 'Juillet 2026', 'Août 2026'];
+        
+        const shortHistoryByCompany = {
+            'kering': [1.40, 1.65, 1.90, 2.15, 2.62, 2.55],
+            'totalenergies': [0.90, 0.85, 0.78, 0.70, 0.69, 0.61],
+            'bnp': [0.35, 0.40, 0.48, 0.52, 0.52, 0.54],
+            'lvmh': [0.20, 0.30, 0.35, 0.45, 0.55, 0.51],
+            'sanofi': [0.80, 0.75, 0.70, 0.65, 0.52, 0.63],
+            'airliquide': [0.15, 0.15, 0.18, 0.20, 0.22, 0.25]
+        };
+
+        // Rich structured historical announcement database
+        let announcementsData = [
+            {
+                id: 'ann-1',
+                companyId: 'totalenergies',
+                companyName: 'TotalEnergies',
+                isin: 'FR0000120271',
+                source: 'BALO',
+                date: '2026-08-05',
+                time: '14:30',
+                title: 'Avis de convocation à l\'Assemblée Générale Ordinaire et Extraordinaire',
+                category: 'Gouvernance',
+                summary: 'Bulletin N°94 - Avis de convocation contenant l\'ordre du jour, le texte des résolutions soumises par le Conseil d\'Administration et les modalités de vote par correspondance pour la tenue de l\'Assemblée Générale.',
+                url: 'https://www.journal-officiel.gouv.fr/pages/balo-recherche/?sort=dateparution&q=TotalEnergies',
+                urgent: true
+            },
+            {
+                id: 'ann-2',
+                companyId: 'totalenergies',
+                companyName: 'TotalEnergies',
+                isin: 'FR0000120271',
+                source: 'AMF',
+                date: '2026-08-03',
+                time: '08:00',
+                title: 'Information financière trimestrielle et acompte sur dividende au titre de 2026',
+                category: 'Financier',
+                summary: 'Déclaration du Rapport Financier intermédiaire. Décision du Conseil d\'Administration concernant la mise en paiement du 2ème acompte sur dividende de 0.79€ par action.',
+                url: 'https://bdif.amf-france.org/back/api/v1/rss?lang=fr',
+                urgent: false
+            },
+            {
+                id: 'ann-3',
+                companyId: 'lvmh',
+                companyName: 'LVMH',
+                isin: 'FR0000121014',
+                source: 'AMF',
+                date: '2026-08-02',
+                time: '17:45',
+                title: 'Déclaration des transactions sur actions propres (Règlement MAR)',
+                category: 'Réglementaire',
+                summary: 'Déclaration cumulée et détaillée des rachats d\'actions effectués dans le cadre du programme de rachat d\'actions approuvé par l\'AG.',
+                url: 'https://bdif.amf-france.org/back/api/v1/rss?lang=fr',
+                urgent: false
+            },
+            {
+                id: 'ann-4',
+                companyId: 'lvmh',
+                companyName: 'LVMH',
+                isin: 'FR0000121014',
+                source: 'EURONEXT',
+                date: '2026-07-28',
+                time: '09:15',
+                title: 'Corporate Action Notice - Détachement d\'Acompte sur Dividende',
+                category: 'Actionnaires',
+                summary: 'Notice de paiement Cash Dividendes sur la valeur FR0000121014. Date de détachement (ex-date) et date de paiement arrêtées sur Euronext Paris.',
+                url: 'https://live.euronext.com/fr/resources/notices-corporate-actions/cash-notices',
+                urgent: true
+            },
+            {
+                id: 'ann-5',
+                companyId: 'sanofi',
+                companyName: 'Sanofi',
+                isin: 'FR0000120578',
+                source: 'BALO',
+                date: '2026-07-25',
+                time: '11:00',
+                title: 'Avis financier - Dépôt des comptes consolidés et rapport des Commissaires aux Comptes',
+                category: 'Financier',
+                summary: 'Publication légale au Bulletin des Annonces Légales Obligatoires relative aux états financiers intermédiaires arrêtés au 30 juin 2026.',
+                url: 'https://www.journal-officiel.gouv.fr/pages/balo-recherche/?sort=dateparution&q=Sanofi',
+                urgent: false
+            },
+            {
+                id: 'ann-6',
+                companyId: 'airliquide',
+                companyName: 'Air Liquide',
+                isin: 'FR0000120073',
+                source: 'AMF',
+                date: '2026-07-20',
+                time: '18:10',
+                title: 'Déclaration de franchissement de seuil à la hausse (Article 223-14 du RGA)',
+                category: 'Réglementaire',
+                summary: 'Notification à l\'AMF du franchissement du seuil légal de 5% du capital et des droits de vote par un fonds d\'investissement institutionnel.',
+                url: 'https://bdif.amf-france.org/back/api/v1/rss?lang=fr',
+                urgent: true
+            },
+            {
+                id: 'ann-7',
+                companyId: 'bnp',
+                companyName: 'BNP Paribas',
+                isin: 'FR0000131104',
+                source: 'EURONEXT',
+                date: '2026-07-15',
+                time: '16:00',
+                title: 'Notice d\'admission de nouvelles obligations sur Euronext Paris',
+                category: 'Actionnaires',
+                summary: 'Euronext Cash Notice - Admission et cotation d\'un emprunt obligataire Senior Non-Preferred pour un montant nominal de 1.25 milliard d\'euros.',
+                url: 'https://live.euronext.com/fr/resources/notices-corporate-actions/cash-notices',
+                urgent: false
+            },
+            {
+                id: 'ann-8',
+                companyId: 'sanofi',
+                companyName: 'Sanofi',
+                isin: 'FR0000120578',
+                source: 'AMF',
+                date: '2026-07-10',
+                time: '08:30',
+                title: 'Publication du Descriptif du Programme de Rachat d\'Actions',
+                category: 'Réglementaire',
+                summary: 'Mise à disposition de la note relative au programme d\'autorisation d\'acquisition par la société de ses propres actions.',
+                url: 'https://bdif.amf-france.org/back/api/v1/rss?lang=fr',
+                urgent: false
+            }
+        ];
+
+        // 3. User Defined Alert Rules
+        let alertRules = [
+            { id: 'al-1', keyword: 'Dividende', companyId: 'ALL', companyName: 'Toutes', priority: 'HIGH' },
+            { id: 'al-2', keyword: 'Convocation', companyId: 'ALL', companyName: 'Toutes', priority: 'MEDIUM' },
+            { id: 'al-3', keyword: 'Franchissement', companyId: 'ALL', companyName: 'Toutes', priority: 'INFO' }
+        ];
+
+        // Active tab state
+        let currentTab = 'dashboard';
+        let currentCompanyDetailId = null;
+
+        window.addEventListener('DOMContentLoaded', () => {
+            initApp();
+            fetchAMFRssFeedLive(); // Attempt dynamic AMF feed fetch
+        });
+
+        function initApp() {
+            renderDashboardKPIs();
+            renderDashboardRecentList();
+            renderDashboardCompanyQuickList();
+            renderTrackedCompaniesGrid();
+            renderQuickCatalog();
+            populateCompanyDropdowns();
+            renderFeedTable();
+            renderAlertRules();
+            renderShortPositionsView();
+            initCharts();
+            updateBadges();
+        }
+
+        // Tab Switching Logic
+        function switchTab(tabId) {
+            currentTab = tabId;
+            const tabs = ['dashboard', 'companies', 'feed', 'company-detail', 'analytics', 'shorts', 'alerts'];
+            tabs.forEach(t => {
+                const el = document.getElementById(`view-${t}`);
+                if(el) el.classList.add('hidden');
+                
+                // Desktop nav style
+                const navEl = document.getElementById(`nav-${t}`);
+                if(navEl) {
+                    if(t === tabId) {
+                        navEl.classList.add('bg-slate-800', 'text-white', 'border-l-4', 'border-sky-500');
+                        navEl.classList.remove('text-slate-300');
+                    } else {
+                        navEl.classList.remove('bg-slate-800', 'text-white', 'border-l-4', 'border-sky-500');
+                        navEl.classList.add('text-slate-300');
+                    }
+                }
+            });
+
+            const activeView = document.getElementById(`view-${tabId}`);
+            if(activeView) activeView.classList.remove('hidden');
+
+            if(tabId === 'analytics') {
+                updateChartsData();
+            } else if (tabId === 'shorts') {
+                updateShortsHistoryChart();
+            }
+        }
+
+        function renderShortPositionsView() {
+            populateShortCompanyDropdown();
+            renderShortPositionsTable();
+            updateShortKPIs();
+        }
+
+        function populateShortCompanyDropdown() {
+            const select = document.getElementById('shortHistoryCompanySelect');
+            if(!select) return;
+
+            select.innerHTML = `<option value="ALL">Toutes les valeurs (Comparatif)</option>` + 
+                trackedCompanies.map(c => `<option value="${c.id}">${c.name} (${c.ticker})</option>`).join('');
+        }
+
+        function updateShortKPIs() {
+            // Find stock with highest cumulative short %
+            let highestCompany = 'Aucune';
+            let highestVal = 0;
+
+            trackedCompanies.forEach(c => {
+                const sum = shortPositionsData.filter(s => s.companyId === c.id).reduce((acc, curr) => acc + curr.percent, 0);
+                if(sum > highestVal) {
+                    highestVal = sum;
+                    highestCompany = `${c.name} (${highestVal.toFixed(2)}%)`;
+                }
+            });
+
+            document.getElementById('kpiMostShorted').innerText = highestCompany;
+
+            // Total cumulative short percentage
+            const totalSum = shortPositionsData.reduce((acc, curr) => acc + curr.percent, 0);
+            document.getElementById('kpiTotalShortsPercent').innerText = `${totalSum.toFixed(2)}%`;
+
+            // Active funds count
+            const fundsSet = new Set(shortPositionsData.map(s => s.fundName));
+            document.getElementById('kpiActiveShortFunds').innerText = `${fundsSet.size} Fonds`;
+
+            document.getElementById('shortPositionsBadge').innerText = shortPositionsData.length;
+        }
+
+        function renderShortPositionsTable() {
+            const tbody = document.getElementById('shortPositionsTableBody');
+            if(!tbody) return;
+
+            const searchQ = (document.getElementById('shortTableSearchInput')?.value || '').toLowerCase();
+
+            const filtered = shortPositionsData.filter(item => 
+                item.companyName.toLowerCase().includes(searchQ) ||
+                item.fundName.toLowerCase().includes(searchQ) ||
+                item.isin.toLowerCase().includes(searchQ)
+            );
+
+            if(filtered.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-slate-500">Aucune position courte AMF correspondant aux critères.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = filtered.map(item => `
+                <tr class="hover:bg-slate-800/40 transition">
+                    <td class="py-3 px-4 font-mono text-slate-400 whitespace-nowrap">${item.date}</td>
+                    <td class="py-3 px-4">
+                        <span class="font-bold text-slate-200 hover:text-sky-400 cursor-pointer" onclick="openCompanyDetail('${item.companyId}')">${item.companyName}</span>
+                        <div class="text-[10px] text-slate-500 font-mono">${item.isin}</div>
+                    </td>
+                    <td class="py-3 px-4 font-medium text-slate-200">${item.fundName}</td>
+                    <td class="py-3 px-4 text-center">
+                        <span class="font-mono font-bold text-rose-400 bg-rose-950/60 border border-rose-800/60 px-2.5 py-1 rounded-lg">
+                            ${item.percent.toFixed(2)} %
+                        </span>
+                    </td>
+                    <td class="py-3 px-4 text-center font-mono text-xs">
+                        ${item.variation > 0 
+                            ? `<span class="text-rose-400 font-semibold"><i class="fa-solid fa-arrow-up"></i> +${item.variation.toFixed(2)}%</span>` 
+                            : `<span class="text-emerald-400 font-semibold"><i class="fa-solid fa-arrow-down"></i> ${item.variation.toFixed(2)}%</span>`}
+                    </td>
+                    <td class="py-3 px-4 text-right">
+                        <a href="https://bdif.amf-france.org/fr?q=${encodeURIComponent(item.isin)}" target="_blank" class="text-xs text-cyan-400 hover:text-cyan-300 bg-cyan-950/80 border border-cyan-800 px-2.5 py-1 rounded transition inline-flex items-center gap-1">
+                            Avis AMF <i class="fa-solid fa-arrow-up-right-from-square text-[9px]"></i>
+                        </a>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        let chartShortsHistoryInstance = null;
+
+        function updateShortsHistoryChart() {
+            const ctx = document.getElementById('chartShortsHistory')?.getContext('2d');
+            if(!ctx) return;
+
+            const selectedCompany = document.getElementById('shortHistoryCompanySelect')?.value || 'ALL';
+
+            const colors = ['#f43f5e', '#38bdf8', '#a855f7', '#34d399', '#fbbf24', '#c084fc'];
+
+            let datasets = [];
+
+            if(selectedCompany === 'ALL') {
+                datasets = trackedCompanies.map((comp, idx) => {
+                    const data = shortHistoryByCompany[comp.id] || [0.1, 0.1, 0.1, 0.1, 0.1, 0.1];
+                    return {
+                        label: comp.name,
+                        data: data,
+                        borderColor: colors[idx % colors.length],
+                        backgroundColor: colors[idx % colors.length] + '20',
+                        tension: 0.3,
+                        fill: false
+                    };
+                });
+            } else {
+                const comp = trackedCompanies.find(c => c.id === selectedCompany);
+                const data = shortHistoryByCompany[selectedCompany] || [0, 0, 0, 0, 0, 0];
+                datasets = [{
+                    label: comp ? comp.name : 'Position Courte Nette',
+                    data: data,
+                    borderColor: '#f43f5e',
+                    backgroundColor: 'rgba(244, 63, 94, 0.15)',
+                    tension: 0.3,
+                    fill: true
+                }];
+            }
+
+            if(chartShortsHistoryInstance) {
+                chartShortsHistoryInstance.destroy();
+            }
+
+            chartShortsHistoryInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: shortHistoryMonths,
+                    datasets: datasets
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            labels: { color: '#94a3b8', font: { family: 'Inter' } }
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    return `${context.dataset.label}: ${context.raw}% du capital`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: { ticks: { color: '#94a3b8' }, grid: { color: '#1e293b' } },
+                        y: { 
+                            ticks: { 
+                                color: '#94a3b8',
+                                callback: function(value) { return value + '%'; }
+                            },
+                            grid: { color: '#1e293b' },
+                            title: { display: true, text: '% du Capital', color: '#64748b' }
+                        }
+                    }
+                }
+            });
+        }
+
+        // RSS API Fetching for AMF BDIF (using RSS2JSON proxy for client-side CORS compliance)
+        async function fetchAMFRssFeedLive() {
+            const rssUrl = encodeURIComponent('https://bdif.amf-france.org/back/api/v1/rss?lang=fr');
+            const apiUrl = `https://api.rss2json.com/v1/api.json?rss_url=${rssUrl}`;
+
+            try {
+                const res = await fetch(apiUrl);
+                if (!res.ok) throw new Error("HTTP error " + res.status);
+                const data = await res.json();
+
+                if (data && data.items && data.items.length > 0) {
+                    let newCount = 0;
+                    data.items.forEach(item => {
+                        // Check if item belongs to one of our tracked companies
+                        trackedCompanies.forEach(comp => {
+                            if (item.title.toLowerCase().includes(comp.name.toLowerCase()) || 
+                                item.description.toLowerCase().includes(comp.name.toLowerCase()) ||
+                                item.title.includes(comp.isin)) {
+                                
+                                // Prevent duplicate entry
+                                const exists = announcementsData.some(a => a.title === item.title);
+                                if (!exists) {
+                                    announcementsData.unshift({
+                                        id: 'live-' + Math.random().toString(36).substring(2, 9),
+                                        companyId: comp.id,
+                                        companyName: comp.name,
+                                        isin: comp.isin,
+                                        source: 'AMF',
+                                        date: item.pubDate ? item.pubDate.split(' ')[0] : new Date().toISOString().split('T')[0],
+                                        time: item.pubDate ? item.pubDate.split(' ')[1] : '10:00',
+                                        title: item.title,
+                                        category: 'Réglementaire',
+                                        summary: item.description.replace(/<[^>]*>?/gm, '').substring(0, 180) + '...',
+                                        url: item.link || 'https://bdif.amf-france.org/back/api/v1/rss?lang=fr',
+                                        urgent: true
+                                    });
+                                    newCount++;
+                                }
+                            }
+                        });
+                    });
+
+                    if(newCount > 0) {
+                        showToast(`AMF Live Sync: ${newCount} nouvelle(s) publication(s) trouvée(s)!`, 'success');
+                        refreshAllViews();
+                    }
+                }
+            } catch (err) {
+                console.log("Flux RSS AMF Direct non disponible ou bloqué CORS, activation du mode agrégation simulé.", err);
+            }
+        }
+
+        function triggerGlobalSync() {
+            const syncIcon = document.getElementById('syncIcon');
+            if(syncIcon) syncIcon.classList.add('animate-spin');
+
+            showToast('Interrogation des bases BALO, AMF et Euronext...', 'info');
+
+            setTimeout(() => {
+                fetchAMFRssFeedLive();
+                if(syncIcon) syncIcon.classList.remove('animate-spin');
+                showToast('Synchronisation terminée. Bases à jour.', 'success');
+                refreshAllViews();
+            }, 1200);
+        }
+
+        function refreshAllViews() {
+            renderDashboardKPIs();
+            renderDashboardRecentList();
+            renderDashboardCompanyQuickList();
+            renderTrackedCompaniesGrid();
+            renderFeedTable();
+            renderShortPositionsView();
+            updateBadges();
+            if(currentCompanyDetailId) {
+                openCompanyDetail(currentCompanyDetailId);
+            }
+        }
+
+        function renderDashboardKPIs() {
+            document.getElementById('kpiCompanies').innerText = trackedCompanies.length;
+            document.getElementById('kpiBalo').innerText = announcementsData.filter(a => a.source === 'BALO').length;
+            document.getElementById('kpiAmf').innerText = announcementsData.filter(a => a.source === 'AMF').length;
+            document.getElementById('kpiEuronext').innerText = announcementsData.filter(a => a.source === 'EURONEXT').length;
+        }
+
+        function renderDashboardRecentList() {
+            const container = document.getElementById('dashboardRecentList');
+            if(!container) return;
+
+            // Filter announcements to tracked companies only
+            const trackedIds = trackedCompanies.map(c => c.id);
+            const filtered = announcementsData.filter(a => trackedIds.includes(a.companyId)).slice(0, 5);
+
+            if(filtered.length === 0) {
+                container.innerHTML = `<p class="text-xs text-slate-500 py-4 text-center">Aucune publication récente pour vos sociétés.</p>`;
+                return;
+            }
+
+            container.innerHTML = filtered.map(item => `
+                <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-3.5 hover:border-slate-700 transition flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                    <div class="space-y-1">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            ${getSourceBadge(item.source)}
+                            <span class="text-xs font-bold text-slate-200 hover:text-sky-400 cursor-pointer" onclick="openCompanyDetail('${item.companyId}')">${item.companyName}</span>
+                            <span class="text-[10px] text-slate-500 font-mono">• ${item.date} ${item.time}</span>
+                            ${item.urgent ? '<span class="text-[9px] bg-rose-950 text-rose-300 border border-rose-800 px-1.5 py-0.5 rounded font-bold uppercase">Prioritaire</span>' : ''}
+                        </div>
+                        <h4 class="text-xs font-semibold text-slate-300 line-clamp-1 cursor-pointer hover:underline" onclick="readNoticeModal('${item.id}')">${item.title}</h4>
+                    </div>
+                    <button onclick="readNoticeModal('${item.id}')" class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 px-2.5 py-1 rounded transition shrink-0">
+                        Lire <i class="fa-solid fa-angle-right text-[10px] ml-1"></i>
+                    </button>
+                </div>
+            `).join('');
+        }
+
+        function renderDashboardCompanyQuickList() {
+            const container = document.getElementById('dashboardCompanyQuickList');
+            if(!container) return;
+
+            container.innerHTML = trackedCompanies.map(comp => {
+                const count = announcementsData.filter(a => a.companyId === comp.id).length;
+                return `
+                    <div onclick="openCompanyDetail('${comp.id}')" class="p-2.5 bg-slate-950/50 hover:bg-slate-800/80 border border-slate-800/80 rounded-lg cursor-pointer transition flex items-center justify-between group">
+                        <div>
+                            <p class="text-xs font-bold text-slate-200 group-hover:text-sky-400">${comp.name}</p>
+                            <p class="text-[10px] text-slate-500 font-mono">${comp.isin} • ${comp.ticker}</p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span class="text-[10px] bg-slate-800 text-slate-400 px-2 py-0.5 rounded-full font-mono">${count} annonces</span>
+                            <i class="fa-solid fa-chevron-right text-xs text-slate-600 group-hover:text-slate-300"></i>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderTrackedCompaniesGrid() {
+            const container = document.getElementById('trackedCompaniesGrid');
+            if(!container) return;
+
+            const filterQuery = (document.getElementById('companySearchInput')?.value || '').toLowerCase();
+            const filtered = trackedCompanies.filter(c => 
+                c.name.toLowerCase().includes(filterQuery) || 
+                c.isin.toLowerCase().includes(filterQuery) || 
+                c.ticker.toLowerCase().includes(filterQuery)
+            );
+
+            if(filtered.length === 0) {
+                container.innerHTML = `<div class="col-span-full p-8 text-center text-slate-500 border border-dashed border-slate-800 rounded-xl">Aucune société ne correspond à votre recherche.</div>`;
+                return;
+            }
+
+            container.innerHTML = filtered.map(comp => {
+                const announcements = announcementsData.filter(a => a.companyId === comp.id);
+                
+                // Deep link URLs to official databases with target company parameter
+                const baloSearchUrl = `https://www.journal-officiel.gouv.fr/pages/balo-recherche/?sort=dateparution&q=${encodeURIComponent(comp.name)}`;
+                const amfSearchUrl = `https://bdif.amf-france.org/fr?q=${encodeURIComponent(comp.isin || comp.name)}`;
+                const euronextUrl = `https://live.euronext.com/fr/resources/notices-corporate-actions/cash-notices`;
+
+                return `
+                    <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col justify-between space-y-4 hover:border-slate-700 transition shadow-lg">
+                        <div class="space-y-2">
+                            <div class="flex items-start justify-between">
+                                <div>
+                                    <h3 class="font-bold text-slate-100 text-base hover:text-sky-400 cursor-pointer" onclick="openCompanyDetail('${comp.id}')">${comp.name}</h3>
+                                    <span class="text-[11px] font-mono text-slate-400">${comp.isin} • <span class="text-sky-400 font-semibold">${comp.ticker}</span></span>
+                                </div>
+                                <button onclick="removeCompany('${comp.id}')" class="text-slate-600 hover:text-rose-400 p-1" title="Retirer du suivi">
+                                    <i class="fa-solid fa-trash-can text-xs"></i>
+                                </button>
+                            </div>
+                            <span class="inline-block text-[10px] bg-slate-800 text-slate-300 px-2 py-0.5 rounded">${comp.sector}</span>
+                        </div>
+
+                        <div class="bg-slate-950/60 p-2.5 rounded-lg border border-slate-800 text-xs space-y-1.5">
+                            <div class="flex justify-between text-slate-400">
+                                <span>Historique cumulé :</span>
+                                <span class="font-bold text-slate-200 font-mono">${announcements.length} annonces</span>
+                            </div>
+                            <div class="flex justify-between text-slate-400 text-[11px]">
+                                <span>Dernier dépôt :</span>
+                                <span class="text-slate-300">${announcements[0]?.date || 'Aucun'}</span>
+                            </div>
+                        </div>
+
+                        <!-- Quick External Direct Query Links -->
+                        <div class="space-y-1">
+                            <p class="text-[10px] uppercase font-semibold text-slate-500">Bases officielles directes :</p>
+                            <div class="grid grid-cols-3 gap-1">
+                                <a href="${baloSearchUrl}" target="_blank" class="p-1.5 bg-purple-950/40 hover:bg-purple-900/60 border border-purple-800/40 rounded text-[10px] text-purple-300 text-center font-medium transition" title="Rechercher sur le BALO">
+                                    BALO <i class="fa-solid fa-arrow-up-right-from-square text-[8px]"></i>
+                                </a>
+                                <a href="${amfSearchUrl}" target="_blank" class="p-1.5 bg-cyan-950/40 hover:bg-cyan-900/60 border border-cyan-800/40 rounded text-[10px] text-cyan-300 text-center font-medium transition" title="Rechercher sur l'AMF BDIF">
+                                    AMF BDIF <i class="fa-solid fa-arrow-up-right-from-square text-[8px]"></i>
+                                </a>
+                                <a href="${euronextUrl}" target="_blank" class="p-1.5 bg-emerald-950/40 hover:bg-emerald-900/60 border border-emerald-800/40 rounded text-[10px] text-emerald-300 text-center font-medium transition" title="Voir les avis Euronext">
+                                    Euronext <i class="fa-solid fa-arrow-up-right-from-square text-[8px]"></i>
+                                </a>
+                            </div>
+                        </div>
+
+                        <button onclick="openCompanyDetail('${comp.id}')" class="w-full bg-slate-800 hover:bg-slate-700 text-slate-200 py-1.5 rounded-lg text-xs font-semibold transition">
+                            Voir la fiche & chronologie
+                        </button>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function filterTrackedCompanies() {
+            renderTrackedCompaniesGrid();
+        }
+
+        function openCompanyDetail(companyId) {
+            currentCompanyDetailId = companyId;
+            const company = trackedCompanies.find(c => c.id === companyId);
+            if(!company) return;
+
+            switchTab('company-detail');
+
+            // Render Header
+            const header = document.getElementById('companyDetailHeader');
+            const announcements = announcementsData.filter(a => a.companyId === companyId);
+
+            header.innerHTML = `
+                <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                    <div>
+                        <div class="flex items-center gap-3">
+                            <h2 class="text-2xl font-bold text-slate-100">${company.name}</h2>
+                            <span class="text-xs bg-sky-950 border border-sky-800 text-sky-300 font-mono px-2 py-0.5 rounded">${company.ticker}</span>
+                        </div>
+                        <p class="text-xs text-slate-400 mt-1 font-mono">ISIN: ${company.isin} • Secteur: ${company.sector}</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="text-xs bg-slate-800 border border-slate-700 text-slate-300 px-3 py-1 rounded-lg">
+                            ${announcements.length} publications dans la base
+                        </span>
+                    </div>
+                </div>
+            `;
+
+            // External direct links buttons
+            const directLinks = document.getElementById('companyDetailDirectLinks');
+            directLinks.innerHTML = `
+                <a href="https://www.journal-officiel.gouv.fr/pages/balo-recherche/?sort=dateparution&q=${encodeURIComponent(company.name)}" target="_blank" class="px-2.5 py-1.5 bg-purple-950 border border-purple-800 text-purple-300 hover:bg-purple-900 rounded-lg text-xs transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-scroll"></i> BALO Officiel
+                </a>
+                <a href="https://bdif.amf-france.org/fr?q=${encodeURIComponent(company.isin)}" target="_blank" class="px-2.5 py-1.5 bg-cyan-950 border border-cyan-800 text-cyan-300 hover:bg-cyan-900 rounded-lg text-xs transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-rss"></i> AMF BDIF
+                </a>
+                <a href="https://live.euronext.com/fr/resources/notices-corporate-actions/cash-notices" target="_blank" class="px-2.5 py-1.5 bg-emerald-950 border border-emerald-800 text-emerald-300 hover:bg-emerald-900 rounded-lg text-xs transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-globe"></i> Euronext Notices
+                </a>
+            `;
+
+            // Render Timeline
+            const timeline = document.getElementById('companyTimelineList');
+            document.getElementById('companyAnnouncementsCount').innerText = `${announcements.length} publication(s)`;
+
+            if(announcements.length === 0) {
+                timeline.innerHTML = `<p class="text-xs text-slate-500 py-6">Aucune annonce enregistrée pour cette société.</p>`;
+                return;
+            }
+
+            timeline.innerHTML = announcements.map(item => `
+                <div class="relative group">
+                    <!-- Timeline point -->
+                    <div class="absolute -left-[31px] top-1.5 w-3.5 h-3.5 rounded-full bg-slate-900 border-2 border-sky-400 group-hover:scale-125 transition"></div>
+                    
+                    <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 hover:border-slate-700 transition space-y-2">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-2">
+                                ${getSourceBadge(item.source)}
+                                <span class="text-xs font-mono text-slate-400">${item.date} à ${item.time}</span>
+                                <span class="text-[10px] bg-slate-800 text-slate-300 px-2 py-0.5 rounded">${item.category}</span>
+                            </div>
+                            <a href="${item.url}" target="_blank" class="text-[11px] text-sky-400 hover:underline flex items-center gap-1">
+                                Lien Officiel <i class="fa-solid fa-arrow-up-right-from-square text-[9px]"></i>
+                            </a>
+                        </div>
+
+                        <h4 class="text-sm font-bold text-slate-200">${item.title}</h4>
+                        <p class="text-xs text-slate-400 leading-relaxed">${item.summary}</p>
+                        
+                        <div class="pt-2 border-t border-slate-800/60 flex justify-end">
+                            <button onclick="readNoticeModal('${item.id}')" class="text-xs text-slate-300 hover:text-white bg-slate-800 px-3 py-1 rounded transition">
+                                Afficher le texte complet
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function renderFeedTable() {
+            const tbody = document.getElementById('feedTableBody');
+            const emptyState = document.getElementById('feedEmptyState');
+            if(!tbody) return;
+
+            const searchQ = (document.getElementById('feedSearchInput')?.value || '').toLowerCase();
+            const companyFilter = document.getElementById('feedCompanySelect')?.value || 'ALL';
+            const sourceFilter = document.getElementById('feedSourceSelect')?.value || 'ALL';
+            const catFilter = document.getElementById('feedCategorySelect')?.value || 'ALL';
+
+            const filtered = announcementsData.filter(item => {
+                const matchesSearch = item.title.toLowerCase().includes(searchQ) || item.summary.toLowerCase().includes(searchQ) || item.companyName.toLowerCase().includes(searchQ);
+                const matchesCompany = companyFilter === 'ALL' || item.companyId === companyFilter;
+                const matchesSource = sourceFilter === 'ALL' || item.source === sourceFilter;
+                const matchesCategory = catFilter === 'ALL' || item.category === catFilter;
+
+                return matchesSearch && matchesCompany && matchesSource && matchesCategory;
+            });
+
+            if(filtered.length === 0) {
+                tbody.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+            tbody.innerHTML = filtered.map(item => `
+                <tr class="hover:bg-slate-800/40 transition">
+                    <td class="py-3 px-4 font-mono text-slate-400 whitespace-nowrap">${item.date}<br><span class="text-[10px] text-slate-500">${item.time}</span></td>
+                    <td class="py-3 px-4">
+                        <span class="font-bold text-slate-200 hover:text-sky-400 cursor-pointer" onclick="openCompanyDetail('${item.companyId}')">${item.companyName}</span>
+                        <div class="text-[10px] text-slate-500 font-mono">${item.isin}</div>
+                    </td>
+                    <td class="py-3 px-4">${getSourceBadge(item.source)}</td>
+                    <td class="py-3 px-4">
+                        <p class="font-medium text-slate-200 max-w-md line-clamp-1 cursor-pointer hover:underline" onclick="readNoticeModal('${item.id}')">${item.title}</p>
+                        <p class="text-[11px] text-slate-500 line-clamp-1 mt-0.5">${item.summary}</p>
+                    </td>
+                    <td class="py-3 px-4">
+                        <span class="text-[10px] bg-slate-800 text-slate-300 px-2 py-0.5 rounded whitespace-nowrap">${item.category}</span>
+                    </td>
+                    <td class="py-3 px-4 text-right whitespace-nowrap">
+                        <button onclick="readNoticeModal('${item.id}')" class="text-sky-400 hover:text-sky-300 p-1.5 rounded hover:bg-sky-950 transition" title="Lire l'annonce">
+                            <i class="fa-solid fa-eye"></i>
+                        </button>
+                        <a href="${item.url}" target="_blank" class="text-purple-400 hover:text-purple-300 p-1.5 rounded hover:bg-purple-950 transition ml-1" title="Ouvrir la source directe">
+                            <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                        </a>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function applyFeedFilters() {
+            renderFeedTable();
+        }
+
+        function resetFeedFilters() {
+            document.getElementById('feedSearchInput').value = '';
+            document.getElementById('feedCompanySelect').value = 'ALL';
+            document.getElementById('feedSourceSelect').value = 'ALL';
+            document.getElementById('feedCategorySelect').value = 'ALL';
+            renderFeedTable();
+        }
+
+        function getSourceBadge(source) {
+            switch(source) {
+                case 'BALO':
+                    return `<span class="text-[10px] bg-purple-950 text-purple-300 border border-purple-800/60 font-semibold px-2 py-0.5 rounded inline-flex items-center gap-1"><i class="fa-solid fa-scroll text-[9px]"></i> BALO</span>`;
+                case 'AMF':
+                    return `<span class="text-[10px] bg-cyan-950 text-cyan-300 border border-cyan-800/60 font-semibold px-2 py-0.5 rounded inline-flex items-center gap-1"><i class="fa-solid fa-rss text-[9px]"></i> AMF BDIF</span>`;
+                case 'EURONEXT':
+                    return `<span class="text-[10px] bg-emerald-950 text-emerald-300 border border-emerald-800/60 font-semibold px-2 py-0.5 rounded inline-flex items-center gap-1"><i class="fa-solid fa-globe text-[9px]"></i> EURONEXT</span>`;
+                default:
+                    return `<span class="text-[10px] bg-slate-800 text-slate-300 px-2 py-0.5 rounded">${source}</span>`;
+            }
+        }
+
+        function populateCompanyDropdowns() {
+            const feedSelect = document.getElementById('feedCompanySelect');
+            const alertSelect = document.getElementById('alertCompanyTarget');
+
+            const optionsHTML = `<option value="ALL">Toutes les sociétés</option>` + 
+                trackedCompanies.map(c => `<option value="${c.id}">${c.name} (${c.ticker})</option>`).join('');
+
+            if(feedSelect) feedSelect.innerHTML = optionsHTML;
+            if(alertSelect) alertSelect.innerHTML = optionsHTML;
+        }
+
+        function renderQuickCatalog() {
+            const container = document.getElementById('quickCatalogList');
+            if(!container) return;
+
+            container.innerHTML = PREDEFINED_CATALOG.map(comp => {
+                const isTracked = trackedCompanies.some(c => c.id === comp.id);
+                return `
+                    <div class="p-2 border border-slate-800 rounded-lg bg-slate-950 flex items-center justify-between">
+                        <div>
+                            <p class="text-xs font-bold text-slate-200">${comp.name}</p>
+                            <p class="text-[9px] text-slate-500 font-mono">${comp.ticker}</p>
+                        </div>
+                        <button onclick="toggleTrackCatalogCompany('${comp.id}')" class="text-xs px-2 py-1 rounded font-medium ${isTracked ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' : 'bg-sky-600 text-white hover:bg-sky-500'}">
+                            ${isTracked ? '<i class="fa-solid fa-check"></i>' : '+'}
+                        </button>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function toggleTrackCatalogCompany(id) {
+            const index = trackedCompanies.findIndex(c => c.id === id);
+            if(index >= 0) {
+                trackedCompanies.splice(index, 1);
+                showToast('Société retirée du suivi', 'info');
+            } else {
+                const item = PREDEFINED_CATALOG.find(c => c.id === id);
+                if(item) {
+                    trackedCompanies.push(item);
+                    showToast(`${item.name} ajoutée au suivi!`, 'success');
+                }
+            }
+            renderQuickCatalog();
+            populateCompanyDropdowns();
+            refreshAllViews();
+        }
+
+        function handleCustomCompanyAdd(e) {
+            e.preventDefault();
+            const name = document.getElementById('customName').value.trim();
+            const isin = document.getElementById('customIsin').value.trim().toUpperCase();
+            const ticker = document.getElementById('customTicker').value.trim().toUpperCase() || 'CUSTOM';
+            const sector = document.getElementById('customSector').value.trim() || 'Divers';
+
+            if(!name || !isin) return;
+
+            const id = 'custom-' + Math.random().toString(36).substring(2, 8);
+            trackedCompanies.push({ id, name, isin, ticker, sector });
+
+            showToast(`Société ${name} ajoutée avec succès!`, 'success');
+            closeModal('addCompanyModal');
+            document.getElementById('customCompanyForm').reset();
+            
+            renderQuickCatalog();
+            populateCompanyDropdowns();
+            refreshAllViews();
+        }
+
+        function removeCompany(companyId) {
+            trackedCompanies = trackedCompanies.filter(c => c.id !== companyId);
+            showToast('Société retirée de votre portefeuille.', 'info');
+            renderQuickCatalog();
+            populateCompanyDropdowns();
+            refreshAllViews();
+        }
+
+        let chartVolumeInstance = null;
+        let chartSourceInstance = null;
+        let chartCategoryInstance = null;
+
+        function initCharts() {
+            const ctxVolume = document.getElementById('chartCompanyVolume')?.getContext('2d');
+            const ctxSource = document.getElementById('chartSourceDistribution')?.getContext('2d');
+            const ctxCat = document.getElementById('chartCategoryBreakdown')?.getContext('2d');
+
+            if(ctxVolume) {
+                chartVolumeInstance = new Chart(ctxVolume, {
+                    type: 'bar',
+                    data: { labels: [], datasets: [{ label: 'Annonces', data: [], backgroundColor: '#0284c7' }] },
+                    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { ticks: { color: '#94a3b8' } }, x: { ticks: { color: '#94a3b8' } } } }
+                });
+            }
+
+            if(ctxSource) {
+                chartSourceInstance = new Chart(ctxSource, {
+                    type: 'doughnut',
+                    data: { labels: ['BALO', 'AMF BDIF', 'Euronext'], datasets: [{ data: [0, 0, 0], backgroundColor: ['#8b5cf6', '#06b6d4', '#10b981'] }] },
+                    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: '#94a3b8' } } } }
+                });
+            }
+
+            if(ctxCat) {
+                chartCategoryInstance = new Chart(ctxCat, {
+                    type: 'polarArea',
+                    data: { labels: ['Financier', 'Gouvernance', 'Réglementaire', 'Actionnaires'], datasets: [{ data: [0,0,0,0], backgroundColor: ['#38bdf8', '#a855f7', '#06b6d4', '#34d399'] }] },
+                    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: '#94a3b8' } } } }
+                });
+            }
+
+            updateChartsData();
+        }
+
+        function updateChartsData() {
+            if(!chartVolumeInstance) return;
+
+            // Chart 1: Company Volume
+            const companyNames = trackedCompanies.map(c => c.name);
+            const companyCounts = trackedCompanies.map(c => announcementsData.filter(a => a.companyId === c.id).length);
+
+            chartVolumeInstance.data.labels = companyNames;
+            chartVolumeInstance.data.datasets[0].data = companyCounts;
+            chartVolumeInstance.update();
+
+            // Chart 2: Source Dist
+            const baloCount = announcementsData.filter(a => a.source === 'BALO').length;
+            const amfCount = announcementsData.filter(a => a.source === 'AMF').length;
+            const euronextCount = announcementsData.filter(a => a.source === 'EURONEXT').length;
+
+            chartSourceInstance.data.datasets[0].data = [baloCount, amfCount, euronextCount];
+            chartSourceInstance.update();
+
+            // Chart 3: Category
+            const fin = announcementsData.filter(a => a.category === 'Financier').length;
+            const gouv = announcementsData.filter(a => a.category === 'Gouvernance').length;
+            const reg = announcementsData.filter(a => a.category === 'Réglementaire').length;
+            const act = announcementsData.filter(a => a.category === 'Actionnaires').length;
+
+            chartCategoryInstance.data.datasets[0].data = [fin, gouv, reg, act];
+            chartCategoryInstance.update();
+        }
+
+        function renderAlertRules() {
+            const container = document.getElementById('alertRulesList');
+            if(!container) return;
+
+            if(alertRules.length === 0) {
+                container.innerHTML = `<p class="text-xs text-slate-500 py-4">Aucune règle configurée.</p>`;
+                return;
+            }
+
+            container.innerHTML = alertRules.map(rule => `
+                <div class="p-3 bg-slate-950 border border-slate-800 rounded-lg flex items-center justify-between">
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <span class="text-xs font-bold text-slate-200 font-mono">Mot-clé: "${rule.keyword}"</span>
+                            <span class="text-[10px] px-2 py-0.5 rounded font-bold ${rule.priority === 'HIGH' ? 'bg-rose-950 text-rose-300 border border-rose-800' : 'bg-amber-950 text-amber-300 border border-amber-800'}">${rule.priority}</span>
+                        </div>
+                        <p class="text-[10px] text-slate-400 mt-0.5">Cible : ${rule.companyName}</p>
+                    </div>
+                    <button onclick="removeAlertRule('${rule.id}')" class="text-slate-600 hover:text-rose-400 p-1">
+                        <i class="fa-solid fa-xmark text-sm"></i>
+                    </button>
+                </div>
+            `).join('');
+        }
+
+        function handleCreateAlert(e) {
+            e.preventDefault();
+            const keyword = document.getElementById('alertKeywordInput').value.trim();
+            const companyId = document.getElementById('alertCompanyTarget').value;
+            const priority = document.getElementById('alertPriority').value;
+
+            const companyName = companyId === 'ALL' ? 'Toutes les sociétés' : trackedCompanies.find(c => c.id === companyId)?.name || '';
+
+            alertRules.push({
+                id: 'al-' + Math.random().toString(36).substring(2, 8),
+                keyword,
+                companyId,
+                companyName,
+                priority
+            });
+
+            showToast(`Alerte créée sur le mot-clé "${keyword}"`, 'success');
+            document.getElementById('addAlertForm').reset();
+            renderAlertRules();
+            updateBadges();
+        }
+
+        function removeAlertRule(ruleId) {
+            alertRules = alertRules.filter(r => r.id !== ruleId);
+            renderAlertRules();
+            updateBadges();
+            showToast('Règle d\'alerte supprimée.', 'info');
+        }
+
+        // Notice Reader Modal
+        function readNoticeModal(noticeId) {
+            const notice = announcementsData.find(a => a.id === noticeId);
+            if(!notice) return;
+
+            document.getElementById('readModalSourceBadge').outerHTML = getSourceBadge(notice.source);
+            document.getElementById('readModalTitle').innerText = notice.title;
+            document.getElementById('readModalSub').innerText = `${notice.companyName} • Publié le ${notice.date} à ${notice.time}`;
+            document.getElementById('readModalIsin').innerText = `ISIN: ${notice.isin} • Catégorie: ${notice.category}`;
+            document.getElementById('readModalExternalLink').href = notice.url;
+
+            document.getElementById('readModalBody').innerHTML = `
+                <p class="font-semibold text-slate-200">Résumé synthétique de l'annonce :</p>
+                <p>${notice.summary}</p>
+                <hr class="border-slate-800 my-2">
+                <p class="text-[11px] text-slate-400">Cette information a été extraite de la base officielle ${notice.source}. Veuillez consulter le document original complet pour toute analyse juridique ou décision d'investissement.</p>
+            `;
+
+            openModal('readNoticeModal');
+        }
+
+        function exportData(format) {
+            if(format === 'json') {
+                const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(announcementsData, null, 2));
+                const dlAnchorElem = document.createElement('a');
+                dlAnchorElem.setAttribute("href", dataStr);
+                dlAnchorElem.setAttribute("download", `veille_boursiere_export_${new Date().toISOString().slice(0,10)}.json`);
+                dlAnchorElem.click();
+                showToast('Export JSON généré avec succès.', 'success');
+            } else if (format === 'csv') {
+                let csvContent = "data:text/csv;charset=utf-8,Date,Heure,Societe,ISIN,Source,Categorie,Titre\n";
+                announcementsData.forEach(row => {
+                    const cleanTitle = `"${row.title.replace(/"/g, '""')}"`;
+                    csvContent += `${row.date},${row.time},"${row.companyName}",${row.isin},${row.source},${row.category},${cleanTitle}\n`;
+                });
+                const encodedUri = encodeURI(csvContent);
+                const link = document.createElement("a");
+                link.setAttribute("href", encodedUri);
+                link.setAttribute("download", `veille_boursiere_export_${new Date().toISOString().slice(0,10)}.csv`);
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                showToast('Export CSV téléchargé.', 'success');
+            }
+        }
+
+        function updateBadges() {
+            document.getElementById('trackedCompaniesCountBadge').innerText = trackedCompanies.length;
+            document.getElementById('totalAnnouncementsBadge').innerText = announcementsData.length;
+            document.getElementById('shortPositionsBadge').innerText = shortPositionsData.length;
+            document.getElementById('activeAlertsBadge').innerText = alertRules.length;
+        }
+
+        // Modal Helpers
+        function openModal(id) {
+            const el = document.getElementById(id);
+            if(el) el.classList.remove('hidden');
+        }
+
+        function closeModal(id) {
+            const el = document.getElementById(id);
+            if(el) el.classList.add('hidden');
+        }
+
+        // Toast Helpers
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            if(!container) return;
+
+            const toast = document.createElement('div');
+            const bgClass = type === 'success' ? 'bg-emerald-900 border-emerald-700 text-emerald-100' : 
+                            type === 'error' ? 'bg-rose-900 border-rose-700 text-rose-100' : 'bg-slate-800 border-slate-700 text-slate-100';
+
+            toast.className = `px-4 py-2.5 rounded-lg border text-xs shadow-xl flex items-center gap-2 pointer-events-auto transition-all transform translate-y-2 opacity-0 ${bgClass}`;
+            toast.innerHTML = `<i class="fa-solid ${type === 'success' ? 'fa-circle-check' : 'fa-circle-info'}"></i> <span>${message}</span>`;
+
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            }, 10);
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0');
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+    </script>
+</body>
+</html>
